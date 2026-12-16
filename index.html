@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sa3erha Admin</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#172033;background:#f4f6fa}
+*{box-sizing:border-box}body{margin:0}header{background:#172b4d;color:#fff;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+main{max-width:1180px;margin:20px auto;padding:0 14px}.card{background:#fff;border:1px solid #e1e6ef;border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 2px 8px #182b4d0a}
+h1{font-size:21px;margin:0}h2{font-size:18px;margin:0 0 12px}.muted{color:#68758a;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+input,select,textarea,button{font:inherit;border-radius:9px;padding:10px;border:1px solid #ccd4e0;width:100%;margin:4px 0}
+textarea{min-height:76px;resize:vertical}button{background:#2457a6;color:white;border:0;font-weight:600;cursor:pointer}button.secondary{background:#e9eef7;color:#203654}button.danger{background:#a93232}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1;min-width:130px}
+nav{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}nav button{width:auto;margin:0}
+section[data-view]{display:none}section[data-view].active{display:block}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:700px}th,td{padding:9px;border-bottom:1px solid #e8ecf2;text-align:right;vertical-align:top}
+.tablewrap{overflow:auto}.status{padding:3px 7px;border-radius:20px;background:#edf1f7;display:inline-block}
+#message{white-space:pre-wrap;margin:10px 0;color:#1d5a35}.error{color:#a93232!important}
+pre{white-space:pre-wrap;word-break:break-word;background:#f2f5fa;padding:10px;border-radius:8px;direction:ltr;text-align:left}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header><div><h1>سعّرها — لوحة الإدارة</h1><div class="muted" style="color:#cbd6e7">إدارة العملاء والأجهزة والتراخيص والدعم والتحديثات</div></div><button id="logout" class="secondary hidden" style="width:auto">تسجيل الخروج</button></header>
+<main>
+<div id="config" class="card">
+<h2>إعداد الاتصال</h2>
+<p class="muted">المفتاح المطلوب هنا هو Supabase anon / publishable key فقط. لا تضع service_role key أو المفتاح الخاص للتوقيع في هذه الصفحة.</p>
+<input id="anonKey" placeholder="Supabase anon / publishable key">
+<button id="connect">اتصال</button>
+</div>
+<div id="login" class="card hidden">
+<h2>دخول المالك</h2>
+<input id="email" type="email" autocomplete="username" placeholder="البريد الإلكتروني">
+<input id="password" type="password" autocomplete="current-password" placeholder="كلمة المرور">
+<button id="signin">تسجيل الدخول</button>
+</div>
+<div id="app" class="hidden">
+<div class="row"><div class="card"><b>العملاء</b><h2 id="nCustomers">—</h2></div><div class="card"><b>الأجهزة</b><h2 id="nDevices">—</h2></div><div class="card"><b>التراخيص</b><h2 id="nLicenses">—</h2></div><div class="card"><b>طلبات الدفع</b><h2 id="nPayments">—</h2></div></div>
+<nav>
+<button data-tab="customers">العملاء</button><button data-tab="devices">الأجهزة</button><button data-tab="licenses">التراخيص</button><button data-tab="payments">طلبات الدفع</button><button data-tab="support">الدعم</button><button data-tab="crashes">الأعطال</button><button data-tab="releases">التحديثات</button><button data-tab="audit">سجل الإدارة</button>
+</nav>
+<div id="message"></div>
+<section data-view="customers" class="active">
+<div class="card"><h2>إضافة عميل</h2><div class="grid">
+<input id="cName" placeholder="اسم العميل"><input id="cPhone" placeholder="رقم الهاتف"><input id="cEmail" placeholder="البريد الإلكتروني"><select id="cChannel"><option value="direct_apk">Direct APK</option><option value="google_play">Google Play</option></select>
+</div><textarea id="cNotes" placeholder="ملاحظات"></textarea><button id="createCustomer">حفظ العميل</button></div>
+<div class="card"><h2>قائمة العملاء</h2><button class="secondary" data-load="list_customers">تحديث القائمة</button><div id="customersTable" class="tablewrap"></div></div>
+</section>
+<section data-view="devices">
+<div class="card"><h2>تسجيل جهاز</h2><div class="grid">
+<input id="dCustomer" placeholder="Customer ID (اختياري)"><input id="dInstall" placeholder="Installation ID UUID"><input id="dCode" placeholder="Device Code — 6 خانات"><input id="dModel" placeholder="موديل الجهاز"><input id="dAndroid" placeholder="Android Version"><input id="dApp" placeholder="App Version">
+<select id="dChannel"><option value="direct_apk">Direct APK</option><option value="google_play">Google Play</option></select>
+</div><button id="registerDevice">تسجيل الجهاز</button></div>
+<div class="card"><h2>الأجهزة المسجلة</h2><button class="secondary" data-load="list_devices">تحديث القائمة</button><div id="devicesTable" class="tablewrap"></div></div>
+</section>
+<section data-view="licenses">
+<div class="card"><h2>إصدار / تجديد ترخيص</h2><p class="muted">التجديد ينشئ ترخيصًا جديدًا للجهاز، ولا يغيّر الترخيص السابق تلقائيًا.</p>
+<div class="grid"><input id="lDevice" placeholder="Device ID"><select id="lKind"><option value="timed">محدد المدة</option><option value="trial">تجريبي</option><option value="lifetime">دائم</option></select><input id="lExpiry" type="date"></div>
+<button id="draftLicense">إنشاء مسودة ترخيص</button><div id="draftResult"></div>
+<div class="grid"><input id="lId" placeholder="License ID"><textarea id="lToken" placeholder="الصق المفتاح الموقع كاملًا: PAYLOAD.SIGNATURE"></textarea></div>
+<button id="activateLicense">تسجيل وتفعيل المفتاح الموقع</button></div>
+<div class="card"><h2>التراخيص</h2><button class="secondary" data-load="list_licenses">تحديث القائمة</button><div id="licensesTable" class="tablewrap"></div></div>
+</section>
+<section data-view="payments"><div class="card"><h2>طلبات الدفع</h2><button class="secondary" data-load="list_payment_requests">تحديث القائمة</button><div id="paymentsTable" class="tablewrap"></div></div></section>
+<section data-view="support"><div class="card"><h2>تذاكر الدعم</h2><button class="secondary" data-load="list_support_tickets">تحديث القائمة</button><div id="supportTable" class="tablewrap"></div></div></section>
+<section data-view="crashes"><div class="card"><h2>تقارير الأعطال</h2><button class="secondary" data-load="list_crash_reports">تحديث القائمة</button><div id="crashesTable" class="tablewrap"></div></div></section>
+<section data-view="releases">
+<div class="card"><h2>نشر تحديث</h2><div class="grid"><select id="rChannel"><option value="direct_apk">Direct APK</option><option value="google_play">Google Play</option></select><input id="rCode" type="number" placeholder="Version Code"><input id="rName" placeholder="Version Name"><input id="rUrl" placeholder="رابط تنزيل HTTPS"></div>
+<textarea id="rNotes" placeholder="ملاحظات الإصدار"></textarea><div class="row"><label><input id="rAvailable" type="checkbox" checked style="width:auto"> متاح</label><label><input id="rMandatory" type="checkbox" style="width:auto"> تحديث إجباري</label></div><button id="publishRelease">نشر الإصدار</button></div>
+<div class="card"><h2>الإصدارات المنشورة</h2><button class="secondary" data-load="list_releases">تحديث القائمة</button><div id="releasesTable" class="tablewrap"></div></div></section>
+<section data-view="audit"><div class="card"><h2>سجل عمليات الإدارة</h2><button class="secondary" data-load="list_audit_log">تحديث القائمة</button><div id="auditTable" class="tablewrap"></div></div></section>
+</div>
+</main>
+<script>
+const SUPABASE_URL = "https://lvjmlqutpzniczxkxsku.supabase.co";
+let sb = null;
+const $ = id => document.getElementById(id);
+const msg = (s,err=false)=>{ $("message").textContent=s||""; $("message").className=err?"error":""; };
+const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = v => typeof v==="object" && v!==null ? JSON.stringify(v) : String(v ?? "");
+function table(target, rows, cols, kind){
+ if(!rows?.length){$(target).innerHTML='<p class="muted">لا توجد سجلات.</p>';return;}
+ const head=cols.map(c=>`<th>${esc(c)}</th>`).join("");
+ const body=rows.map(r=>`<tr>${cols.map(c=>`<td>${esc(fmt(r[c]))}</td>`).join("")}<td>${kind!=="audit"&&kind!=="releases"?`<button class="secondary" data-row-op="${esc(kind)}" data-row-id="${esc(r.id)}" style="width:auto">إجراء</button>`:"—"}</td></tr>`).join("");
+ $(target).innerHTML=`<table><thead><tr>${head}<th>إجراءات</th></tr></thead><tbody>${body}</tbody></table>`;
+ $(target).querySelectorAll("[data-row-op]").forEach(b=>b.onclick=()=>rowAction(kind,rows.find(r=>r.id===b.dataset.rowId)));
+}
+async function rowAction(kind,row){
+ if(!row)return;
+ try{
+  if(kind==="customers"){
+   const customer_name=prompt("اسم العميل",row.customer_name??"");if(customer_name===null)return;
+   const phone=prompt("رقم الهاتف",row.phone??"");if(phone===null)return;
+   const email=prompt("البريد الإلكتروني",row.email??"");if(email===null)return;
+   const notes=prompt("ملاحظات",row.notes??"");if(notes===null)return;
+   await api("update_customer",{customer_id:row.id,customer_name,phone,email,notes});
+  }else if(kind==="devices"){
+   const next=!row.is_blocked;
+   const reason=next?prompt("سبب الحظر",""):null;if(next&&reason===null)return;
+   if(!confirm(next?"تأكيد حظر الجهاز؟":"تأكيد إلغاء حظر الجهاز؟"))return;
+   await api("set_device_blocked",{device_id:row.id,is_blocked:next,block_reason:reason||null});
+  }else if(kind==="licenses"){
+   if(row.status!=="active"){throw new Error("يمكن إلغاء الترخيص النشط فقط.");}
+   const reason=prompt("سبب إلغاء الترخيص");if(!reason)return;
+   if(!confirm("تأكيد إلغاء الترخيص؟"))return;
+   await api("revoke_license",{license_id:row.id,revoke_reason:reason});
+  }else if(kind==="payments"){
+   const status=prompt("أدخل الحالة المعتمدة في قاعدة البيانات",row.status??"");if(!status)return;
+   const admin_note=prompt("ملاحظة الإدارة",row.admin_note??"");if(admin_note===null)return;
+   await api("update_payment_request",{request_id:row.id,status,admin_note});
+  }else if(kind==="support"){
+   const status=prompt("أدخل حالة التذكرة المعتمدة في قاعدة البيانات",row.status??"");if(!status)return;
+   const admin_reply=prompt("رد الإدارة",row.admin_reply??"");if(admin_reply===null)return;
+   await api("update_support_ticket",{ticket_id:row.id,status,admin_reply});
+  }else if(kind==="crashes"){
+   const triage_status=prompt("أدخل حالة مراجعة العطل المعتمدة في قاعدة البيانات",row.triage_status??"");if(!triage_status)return;
+   await api("triage_crash_report",{report_id:row.id,triage_status});
+  }
+  msg("تم تنفيذ العملية.");await load(({customers:"list_customers",devices:"list_devices",licenses:"list_licenses",payments:"list_payment_requests",support:"list_support_tickets",crashes:"list_crash_reports"})[kind]);await refreshSummary();
+ }catch(e){msg(e.message,true);}
+}
+async function api(action, data={}){
+ const {data:res,error}=await sb.functions.invoke("admin-api",{body:{action,...data}});
+ if(error) throw new Error(error.message || "API request failed");
+ if(res?.error) throw new Error(res.error);
+ return res;
+}
+async function requireOwner(){
+ const {data:{session}}=await sb.auth.getSession();
+ if(!session) return false;
+ const {data,error}=await sb.functions.invoke("admin-check",{body:{}});
+ if(error || !data?.authorized){await sb.auth.signOut();throw new Error(data?.message||"الحساب غير مصرح له كمالك.");}
+ return true;
+}
+$("connect").onclick=async()=>{
+ try{
+  const key=$("anonKey").value.trim();if(!key)throw new Error("أدخل anon / publishable key.");
+  sb=window.supabase.createClient(SUPABASE_URL,key);
+  $("config").classList.add("hidden");$("login").classList.remove("hidden");msg("تم إعداد الاتصال. سجّل دخول المالك.");
+ }catch(e){msg(e.message,true);}
+};
+$("signin").onclick=async()=>{
+ try{
+  const {error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
+  if(error)throw error;
+  await requireOwner();$("login").classList.add("hidden");$("app").classList.remove("hidden");$("logout").classList.remove("hidden");
+  msg("تم تسجيل الدخول والتحقق من صلاحية المالك.");await refreshSummary();await load("list_customers");
+ }catch(e){msg(e.message,true);}
+};
+$("logout").onclick=async()=>{await sb.auth.signOut();location.reload();};
+async function refreshSummary(){
+ const r=await api("dashboard_summary");const d=r.summary||{};
+ $("nCustomers").textContent=d.sa3erha_customers??0;$("nDevices").textContent=d.sa3erha_devices??0;$("nLicenses").textContent=d.sa3erha_licenses??0;$("nPayments").textContent=d.sa3erha_payment_requests??0;
+}
+const map={
+ list_customers:["customersTable",["id","customer_name","phone","email","distribution_channel","created_at"],"customers"],
+ list_devices:["devicesTable",["id","customer_id","installation_id","device_code","device_model","is_blocked","last_seen_at"],"devices"],
+ list_licenses:["licensesTable",["id","device_id","device_code","license_kind","status","expires_at","issued_at"],"licenses"],
+ list_payment_requests:["paymentsTable",["id","device_code","payment_method","amount","currency","status","customer_message","payment_reference","created_at"],"payments"],
+ list_support_tickets:["supportTable",["id","device_code","category","subject","message","status","contact_method","contact_value","created_at"],"support"],
+ list_crash_reports:["crashesTable",["id","device_code","app_version","exception_type","message","received_at","triage_status"],"crashes"],
+ list_releases:["releasesTable",["id","distribution_channel","version_code","version_name","is_available","is_mandatory","download_url","published_at"],"releases"],
+ list_audit_log:["auditTable",["id","actor_user_id","action","target_table","target_id","details","created_at"],"audit"]
+};
+async function load(action){
+ try{
+  const r=await api(action,{page:1,limit:100});const [target,cols,kind]=map[action];table(target,r.data||[],cols,kind);
+  msg(`تم تحميل ${r.total??(r.data||[]).length} سجل.`);
+ }catch(e){msg(e.message,true);}
+}
+document.querySelectorAll("[data-load]").forEach(b=>b.onclick=()=>load(b.dataset.load));
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{
+ document.querySelectorAll("section[data-view]").forEach(s=>s.classList.toggle("active",s.dataset.view===b.dataset.tab));
+ if(b.dataset.tab==="customers")load("list_customers");
+ if(b.dataset.tab==="devices")load("list_devices");
+ if(b.dataset.tab==="licenses")load("list_licenses");
+ if(b.dataset.tab==="payments")load("list_payment_requests");
+ if(b.dataset.tab==="support")load("list_support_tickets");
+ if(b.dataset.tab==="crashes")load("list_crash_reports");
+ if(b.dataset.tab==="releases")load("list_releases");
+ if(b.dataset.tab==="audit")load("list_audit_log");
+});
+$("createCustomer").onclick=async()=>{
+ try{const r=await api("create_customer",{customer_name:$("cName").value,phone:$("cPhone").value,email:$("cEmail").value,notes:$("cNotes").value,distribution_channel:$("cChannel").value});
+ msg("تم إنشاء العميل: "+r.data.id);await load("list_customers");await refreshSummary();
+ }catch(e){msg(e.message,true);}
+};
+$("registerDevice").onclick=async()=>{
+ try{const r=await api("register_device",{customer_id:$("dCustomer").value||null,installation_id:$("dInstall").value.trim(),device_code:$("dCode").value.trim().toUpperCase(),device_model:$("dModel").value,android_version:$("dAndroid").value,app_version:$("dApp").value,distribution_channel:$("dChannel").value});
+ msg("تم تسجيل الجهاز: "+r.data.id);await load("list_devices");await refreshSummary();
+ }catch(e){msg(e.message,true);}
+};
+$("draftLicense").onclick=async()=>{
+ try{
+  const kind=$("lKind").value,expiry=$("lExpiry").value;
+  if(kind!=="lifetime"&&!expiry)throw new Error("حدد تاريخ انتهاء الترخيص.");
+  const r=await api("create_license_draft",{device_id:$("lDevice").value.trim(),license_kind:kind,expiry_date:kind==="lifetime"?null:expiry});
+  const d=r.data;const date=kind==="lifetime"?"99991231":expiry.replaceAll("-","");
+  const payload=(kind==="lifetime"?"L":"E")+date+d.device_code;
+  $("lId").value=d.id;
+  $("draftResult").innerHTML=`<p>مسودة الترخيص: <b>${esc(d.id)}</b></p><p>Payload للتوقيع:</p><pre id="payload">${esc(payload)}</pre><button id="copyPayload">نسخ Payload</button><p class="muted">على Termux نفّذ: <code>./make_license.sh ${esc(d.device_code)} ${kind==="lifetime"?"":"YYYYMMDD"}</code> واستبدل YYYYMMDD بالتاريخ ${esc(expiry||"")}، أو احذف التاريخ للترخيص الدائم. انسخ التوكن الناتج كاملًا إلى خانة التسجيل.</p>`;
+  $("copyPayload").onclick=()=>navigator.clipboard.writeText(payload);
+  msg("تم إنشاء مسودة. لم يصدر ترخيص نشط بعد.");
+ }catch(e){msg(e.message,true);}
+};
+$("activateLicense").onclick=async()=>{
+ try{const r=await api("register_signed_license",{license_id:$("lId").value.trim(),license_token:$("lToken").value.trim()});
+ msg("تم تفعيل الترخيص وتسجيل Audit Log. "+r.data.id);await load("list_licenses");await refreshSummary();
+ }catch(e){msg(e.message,true);}
+};
+$("publishRelease").onclick=async()=>{
+ try{const r=await api("publish_release",{distribution_channel:$("rChannel").value,version_code:Number($("rCode").value),version_name:$("rName").value,release_notes:$("rNotes").value,download_url:$("rUrl").value||null,is_available:$("rAvailable").checked,is_mandatory:$("rMandatory").checked});
+ msg("تم نشر الإصدار: "+r.data.version_name);await load("list_releases");
+ }catch(e){msg(e.message,true);}
+};
+</script>
+</body></html>
