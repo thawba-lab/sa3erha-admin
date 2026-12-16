@@ -20,6 +20,26 @@ table{width:100%;border-collapse:collapse;font-size:13px;min-width:700px}th,td{p
 #message{white-space:pre-wrap;margin:10px 0;color:#1d5a35}.error{color:#a93232!important}
 pre{white-space:pre-wrap;word-break:break-word;background:#f2f5fa;padding:10px;border-radius:8px;direction:ltr;text-align:left}
 .hidden{display:none!important}
+
+.audit-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0 14px}
+.audit-count{font-size:13px;color:#68758a}
+.audit-table{min-width:760px}
+.audit-table th{background:#f5f7fb;color:#44516a;font-weight:700}
+.audit-action{display:inline-block;padding:5px 10px;border-radius:8px;background:#fff0e8;color:#9a431b;font-weight:700;white-space:nowrap}
+.audit-action.default{background:#edf3ff;color:#2457a6}
+.audit-id{direction:ltr;text-align:left;font-family:ui-monospace,SFMono-Regular,monospace;font-size:12px;overflow-wrap:anywhere;max-width:210px}
+.audit-id-line{display:flex;align-items:center;gap:6px;justify-content:flex-start}
+.audit-copy{width:auto!important;margin:0!important;padding:4px 7px!important;font-size:11px!important;background:#e9eef7!important;color:#203654!important;white-space:nowrap}
+.audit-details{min-width:180px}
+.audit-details summary{cursor:pointer;color:#2457a6;font-weight:600}
+.audit-detail-list{margin:8px 0 0;padding:9px 12px;background:#f6f8fc;border-radius:9px;min-width:230px}
+.audit-detail-row{display:grid;grid-template-columns:105px minmax(120px,1fr);gap:8px;padding:5px 0;border-bottom:1px solid #e6ebf3}
+.audit-detail-row:last-child{border-bottom:0}
+.audit-detail-key{color:#68758a;font-size:12px}
+.audit-detail-value{overflow-wrap:anywhere}
+.audit-time{white-space:nowrap;min-width:150px}
+@media(max-width:650px){.audit-detail-row{grid-template-columns:1fr;gap:2px}.audit-id{max-width:150px}}
+
 </style>
 </head>
 <body>
@@ -81,10 +101,91 @@ const $ = id => document.getElementById(id);
 const msg = (s,err=false)=>{ $("message").textContent=s||""; $("message").className=err?"error":""; };
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = v => typeof v==="object" && v!==null ? JSON.stringify(v) : String(v ?? "");
+function shortId(value){
+ const s=String(value??"");
+ return s.length>18 ? s.slice(0,8)+"…"+s.slice(-6) : s;
+}
+function auditActionLabel(action){
+ const labels={
+  revoke_license:"إلغاء ترخيص",
+  register_signed_license:"تفعيل ترخيص موقع",
+  create_license_draft:"إنشاء مسودة ترخيص",
+  create_customer:"إضافة عميل",
+  update_customer:"تعديل بيانات عميل",
+  register_device:"تسجيل جهاز",
+  set_device_blocked:"تغيير حالة حظر جهاز",
+  publish_release:"نشر تحديث",
+  update_payment_request:"تحديث طلب دفع",
+  update_support_ticket:"تحديث تذكرة دعم",
+  triage_crash_report:"مراجعة تقرير عطل"
+ };
+ return labels[action]||String(action||"عملية إدارية");
+}
+function auditFieldLabel(key){
+ const labels={
+  reason:"سبب الإجراء",device_id:"معرّف الجهاز",license_kind:"نوع الترخيص",
+  status:"الحالة",device_code:"كود الجهاز",fingerprint:"بصمة الترخيص",
+  customer_id:"معرّف العميل",distribution_channel:"قناة التوزيع",
+  revoke_reason:"سبب الإلغاء",admin_note:"ملاحظة الإدارة"
+ };
+ return labels[key]||key;
+}
+function auditValue(value){
+ if(value===null||value===undefined||value==="")return "—";
+ if(typeof value==="object")return JSON.stringify(value,null,2);
+ const s=String(value);
+ if(s==="timed")return "محدد المدة";
+ if(s==="trial")return "تجريبي";
+ if(s==="lifetime")return "دائم";
+ if(s==="active")return "نشط";
+ if(s==="revoked")return "ملغي";
+ if(s==="expired")return "منتهي";
+ if(s==="pending")return "معلّق";
+ if(s==="direct_apk")return "توزيع مباشر";
+ if(s==="google_play")return "Google Play";
+ return s;
+}
+function auditDate(value){
+ if(!value)return "—";
+ const d=new Date(value);
+ if(Number.isNaN(d.getTime()))return String(value);
+ return new Intl.DateTimeFormat("ar-EG",{dateStyle:"medium",timeStyle:"medium"}).format(d);
+}
+function copyButton(value){
+ return `<button type="button" class="audit-copy" data-copy="${esc(value)}" title="نسخ المعرف">نسخ</button>`;
+}
+function renderAuditTable(target,rows){
+ if(!rows?.length){$(target).innerHTML='<p class="muted">لا توجد سجلات إدارية.</p>';return;}
+ const body=rows.map(r=>{
+  let details=r.details??{};
+  if(typeof details==="string"){try{details=JSON.parse(details)}catch{details={raw:details}}}
+  if(!details||typeof details!=="object"||Array.isArray(details))details={value:details};
+  const detailRows=Object.entries(details).map(([k,v])=>
+   `<div class="audit-detail-row"><span class="audit-detail-key">${esc(auditFieldLabel(k))}</span><span class="audit-detail-value">${esc(auditValue(v))}</span></div>`
+  ).join("")||'<span class="muted">لا توجد تفاصيل إضافية.</span>';
+  const actor=String(r.actor_user_id??"");
+  const targetId=String(r.target_id??"");
+  const action=r.action==="revoke_license"?"audit-action": "audit-action default";
+  return `<tr>
+   <td class="audit-time">${esc(auditDate(r.created_at))}</td>
+   <td><span class="${action}">${esc(auditActionLabel(r.action))}</span><div class="muted" style="margin-top:5px">${esc(r.action??"")}</div></td>
+   <td><div class="audit-id-line"><span class="audit-id">${esc(shortId(actor))}</span>${actor?copyButton(actor):""}</div></td>
+   <td><div><b>${esc(r.target_table??"—")}</b></div><div class="audit-id-line" style="margin-top:5px"><span class="audit-id">${esc(shortId(targetId))}</span>${targetId?copyButton(targetId):""}</div></td>
+   <td><details class="audit-details"><summary>عرض التفاصيل</summary><div class="audit-detail-list">${detailRows}</div></details></td>
+  </tr>`;
+ }).join("");
+ $(target).innerHTML=`<div class="audit-toolbar"><span class="audit-count">الأحدث يظهر أولًا · اضغط «عرض التفاصيل» للاطلاع على بيانات كل عملية</span><span class="audit-count">${rows.length} سجل معروض</span></div><table class="audit-table"><thead><tr><th>التاريخ والوقت</th><th>العملية</th><th>المستخدم المنفذ</th><th>العنصر المستهدف</th><th>التفاصيل</th></tr></thead><tbody>${body}</tbody></table>`;
+ $(target).querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{
+  const value=b.dataset.copy;
+  try{await navigator.clipboard.writeText(value);const old=b.textContent;b.textContent="تم النسخ";setTimeout(()=>b.textContent=old,1200);}
+  catch(e){msg("تعذر النسخ تلقائيًا. يمكنك تحديد المعرف ونسخه يدويًا.",true);}
+ });
+}
 function table(target, rows, cols, kind){
+ if(kind==="audit"){renderAuditTable(target,rows);return;}
  if(!rows?.length){$(target).innerHTML='<p class="muted">لا توجد سجلات.</p>';return;}
  const head=cols.map(c=>`<th>${esc(c)}</th>`).join("");
- const body=rows.map(r=>`<tr>${cols.map(c=>`<td>${esc(fmt(r[c]))}</td>`).join("")}<td>${kind!=="audit"&&kind!=="releases"?`<button class="secondary" data-row-op="${esc(kind)}" data-row-id="${esc(r.id)}" style="width:auto">إجراء</button>`:"—"}</td></tr>`).join("");
+ const body=rows.map(r=>`<tr>${cols.map(c=>`<td>${esc(fmt(r[c]))}</td>`).join("")}<td>${kind!=="releases"?`<button class="secondary" data-row-op="${esc(kind)}" data-row-id="${esc(r.id)}" style="width:auto">إجراء</button>`:"—"}</td></tr>`).join("");
  $(target).innerHTML=`<table><thead><tr>${head}<th>إجراءات</th></tr></thead><tbody>${body}</tbody></table>`;
  $(target).querySelectorAll("[data-row-op]").forEach(b=>b.onclick=()=>rowAction(kind,rows.find(r=>r.id===b.dataset.rowId)));
 }
